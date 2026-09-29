@@ -376,6 +376,14 @@ internal sealed class SpecUpdateTab : TabBase
                         $"{source.SourceName} の取得に失敗しました。{Environment.NewLine}{Environment.NewLine}{result.Message}",
                         "取得", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
+                else if (result.ResultName == SpecFetchResult.Partial)
+                {
+                    // 取りこぼしを「差分なし」と取り違えないよう、その場で知らせる
+                    MessageBox.Show(this,
+                        $"{source.SourceName} は一部を取得できませんでした。{Environment.NewLine}"
+                        + $"取得できなかったものの差分は出ていません。{Environment.NewLine}{Environment.NewLine}{result.Message}",
+                        "取得", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
                 if (_cts.IsCancellationRequested) { break; }
             }
 

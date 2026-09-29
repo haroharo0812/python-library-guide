@@ -26,8 +26,12 @@ if errorlevel 1 goto :nosql
 echo       接続できました。
 
 echo [2/5] データベースを作成しています...
-sqlcmd -S .\SQLEXPRESS -E -f 65001 -b -l 60 -i "db\01_schema.sql"
-if errorlevel 1 goto :dbfail
+rem db フォルダの .sql を番号順にすべて流す（01_schema.sql, 02_spec_update.sql, ...）
+for %%F in ("db\*.sql") do (
+  echo       %%~nxF
+  sqlcmd -S .\SQLEXPRESS -E -f 65001 -b -l 60 -i "%%F"
+  if errorlevel 1 goto :dbfail
+)
 
 echo [3/5] ビルドしています（数分かかります）...
 dotnet build PyLibGuide.slnx -c Release -v q --nologo

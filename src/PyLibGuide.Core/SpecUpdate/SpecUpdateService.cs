@@ -109,8 +109,9 @@ public sealed class SpecUpdateService(
         {
             result.FinishedAt = DateTime.Now;
             specRepository.FinishFetch(result);
-            specRepository.UpdateSourceState(source.SourceCode, result.HttpStatus,
-                result.Message, touchFetchedAt: result.ResultName == SpecFetchResult.Success);
+            // 一部失敗でも取得自体は行っているので最終取得日時は更新する
+            specRepository.UpdateSourceState(source.SourceCode, result.HttpStatus, result.Message,
+                touchFetchedAt: result.ResultName is SpecFetchResult.Success or SpecFetchResult.Partial);
         }
 
         return result;
@@ -248,66 +249,97 @@ public sealed class SpecUpdateService(
         result.ItemCount = libraries.Count;
 
         using var client = new PyPiClient(settings.PyPiBaseUrl, settings.HttpTimeoutSeconds);
-        var gate = new SemaphoreSlim(8);
-        var done = 0;
         var snapshot = new List<object>();
         var lockObj = new object();
-        var okCount = 0;
+        var done = 0;
 
-        var tasks = libraries.Select(async lib =>
+        // 1 回目は 8 並列。失敗したものは同時実行数を落として 1 度だけ取り直す。
+        // PyPI の JSON は全リリース履歴を含み、regex で 7MB あるため混雑すると取りこぼす。
+        var failed = await QueryAsync(libraries.Select(l => l.PackageName).ToList(), 8).ConfigureAwait(false);
+        if (failed.Count > 0)
         {
-            await gate.WaitAsync(ct).ConfigureAwait(false);
-            try
-            {
-                var info = await client.GetPackageAsync(lib.PackageName, ct).ConfigureAwait(false);
-                lock (lockObj)
-                {
-                    if (info is not null)
-                    {
-                        okCount++;
-                        snapshot.Add(new
-                        {
-                            name = lib.PackageName,
-                            version = info.Version,
-                            released = info.Released?.ToString("yyyy-MM-dd"),
-                            requires_python = info.RequiresPython,
-                            license = info.License,
-                        });
-                        Compare(result, SpecTargetKind.Library, lib.PackageName, "最新版", lib.LatestVersion, info.Version);
-                        Compare(result, SpecTargetKind.Library, lib.PackageName, "公開日",
-                                lib.ReleasedOn?.ToString("yyyy-MM-dd"), info.Released?.ToString("yyyy-MM-dd"));
-                        Compare(result, SpecTargetKind.Library, lib.PackageName, "対応Python", lib.RequiresPython, info.RequiresPython);
-                        Compare(result, SpecTargetKind.Library, lib.PackageName, "ライセンス", lib.LicenseName, info.License);
-                    }
-                    else
-                    {
-                        snapshot.Add(new { name = lib.PackageName, version = (string?)null, error = "404" });
-                    }
-                }
-            }
-            // HttpClient はタイムアウトでも TaskCanceledException を投げる。
-            // 利用者の中止だけを中止として扱い、タイムアウトは 1 件の失敗として記録する。
-            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-            catch (Exception ex)
-            {
-                lock (lockObj) { snapshot.Add(new { name = lib.PackageName, error = ex.Message }); }
-            }
-            finally
-            {
-                gate.Release();
-                var n = Interlocked.Increment(ref done);
-                progress?.Report(new Progress($"PyPI へ照会中… {n:N0} / {libraries.Count:N0}", n, libraries.Count));
-            }
-        }).ToList();
-
-        await Task.WhenAll(tasks).ConfigureAwait(false);
+            progress?.Report(new Progress($"取りこぼし {failed.Count} 件を取り直しています…", done, libraries.Count + failed.Count));
+            failed = await QueryAsync(failed, 2).ConfigureAwait(false);
+        }
 
         result.HttpStatus = 200;
         var json = JsonSerializer.SerializeToUtf8Bytes(snapshot,
             new JsonSerializerOptions { WriteIndented = true });
         result.ByteCount = json.LongLength;
         result.SnapshotPath = SaveSnapshot(result.SourceCode, json);
+
+        var okCount = libraries.Count - failed.Count;
         result.Message = $"{libraries.Count:N0} 件中 {okCount:N0} 件を取得し、差分 {result.Changes.Count:N0} 件を検出";
+        if (failed.Count > 0)
+        {
+            // 取得できなかったものがあると「差分なし」を取りこぼしと取り違えるため、結果に明示する
+            result.ResultName = SpecFetchResult.Partial;
+            result.Message += $"。取得できなかったもの（{failed.Count} 件）: "
+                            + string.Join(", ", failed.Take(15))
+                            + (failed.Count > 15 ? " ほか" : "");
+        }
+        return;
+
+        // 指定したパッケージを照会し、取得できなかったものを返す
+        async Task<List<string>> QueryAsync(List<string> names, int parallel)
+        {
+            var gate = new SemaphoreSlim(parallel);
+            var stillFailed = new List<string>();
+            var byName = libraries.ToDictionary(l => l.PackageName, StringComparer.Ordinal);
+
+            var tasks = names.Select(async name =>
+            {
+                await gate.WaitAsync(ct).ConfigureAwait(false);
+                try
+                {
+                    var info = await client.GetPackageAsync(name, ct).ConfigureAwait(false);
+                    lock (lockObj)
+                    {
+                        if (info is null)
+                        {
+                            // PyPI に存在しない。取りこぼしではないので再試行の対象にしない
+                            snapshot.Add(new { name, version = (string?)null, error = "404" });
+                            return;
+                        }
+                        snapshot.Add(new
+                        {
+                            name,
+                            version = info.Version,
+                            released = info.Released?.ToString("yyyy-MM-dd"),
+                            requires_python = info.RequiresPython,
+                            license = info.License,
+                        });
+                        if (!byName.TryGetValue(name, out var lib)) { return; }
+                        Compare(result, SpecTargetKind.Library, name, "最新版", lib.LatestVersion, info.Version);
+                        Compare(result, SpecTargetKind.Library, name, "公開日",
+                                lib.ReleasedOn?.ToString("yyyy-MM-dd"), info.Released?.ToString("yyyy-MM-dd"));
+                        Compare(result, SpecTargetKind.Library, name, "対応Python", lib.RequiresPython, info.RequiresPython);
+                        Compare(result, SpecTargetKind.Library, name, "ライセンス", lib.LicenseName, info.License);
+                    }
+                }
+                // HttpClient はタイムアウトでも TaskCanceledException を投げる。
+                // 利用者の中止だけを中止として扱い、タイムアウトは取りこぼしとして記録する。
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch (Exception ex)
+                {
+                    lock (lockObj)
+                    {
+                        stillFailed.Add(name);
+                        snapshot.Add(new { name, error = ex.Message });
+                    }
+                }
+                finally
+                {
+                    gate.Release();
+                    var n = Interlocked.Increment(ref done);
+                    progress?.Report(new Progress($"PyPI へ照会中… {n:N0} / {libraries.Count:N0}",
+                                                  Math.Min(n, libraries.Count), libraries.Count));
+                }
+            }).ToList();
+
+            await Task.WhenAll(tasks).ConfigureAwait(false);
+            return stillFailed;
+        }
     }
 
     // ---------------------------------------------------------------- 差分の判定

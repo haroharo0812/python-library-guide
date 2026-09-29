@@ -20,7 +20,13 @@ public sealed class AppSettings
     public string SnapshotDirectory { get; set; } = "";
 
     public string PyPiBaseUrl { get; set; } = "https://pypi.org/pypi";
-    public int HttpTimeoutSeconds { get; set; } = 30;
+
+    /// <summary>
+    /// HTTP のタイムアウト（秒）。
+    /// PyPI の JSON は全リリース履歴を含むため、regex で 7MB・35 秒、uv で 4.8MB・30 秒に達する。
+    /// 30 秒では取りこぼすので既定を長めにしている。
+    /// </summary>
+    public int HttpTimeoutSeconds { get; set; } = 120;
     public string SurveyBaseDate { get; set; } = "2026-09-19";
 
     public const string DefaultSheetFileName = "Python最新ライブラリ_パラメータシート_v1.0.xlsx";

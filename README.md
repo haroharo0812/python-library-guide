@@ -20,7 +20,7 @@ install.cmd
 次の順で実行します。途中で失敗した場合は、どこで止まったかが表示されます。
 
 1. .NET SDK と SQL Server の確認
-2. `db\01_schema.sql` によるデータベース作成
+2. `db` フォルダの `.sql` を番号順に適用してデータベースを作成
 3. Release ビルド
 4. パラメータシートの取り込み
 5. デスクトップへのショートカット作成
@@ -71,6 +71,9 @@ start.cmd
    - この時点では DB のマスタは書き換わらない（差分を出すだけ）
 3. 差分の内容を確認する（「いまの内容」と「公開元の内容」が並ぶ）
 4. ［差分を反映］でマスタへ書き込む
+
+取得に失敗したものがあると結果が「一部失敗」になり、取得できなかったパッケージ名が表示されます。
+「差分なし」と取りこぼしを取り違えないためです（PyPI は 8 並列で一度取得し、失敗したものを 2 並列で 1 度だけ取り直します）。
 
 反映するとステータスバーとダッシュボードに「仕様更新 ◯◯ 反映済」と出ます。
 反映後の内容は調査基準日（2026-09-19）時点のものではないため、区別できるようにしています。
@@ -147,7 +150,7 @@ src\PyLibGuide.App\bin\Release\net10.0-windows\PyLibGuide.App.exe --shots docs\s
 | `ConnectionString` | `.\SQLEXPRESS` の `PyLibGuideDb` | 接続先。`Connect Timeout=60` を入れている（SQL Express はログイン応答が 15 秒を超えることがあるため） |
 | `ParameterSheetPath` | 空 | 空のときは実行ファイル位置から上位 8 階層を遡って既定名を探す |
 | `PyPiBaseUrl` | `https://pypi.org/pypi` | 社内ミラーを使う場合に変更 |
-| `HttpTimeoutSeconds` | `30` | PyPI 照会と疎通確認のタイムアウト |
+| `HttpTimeoutSeconds` | `120` | PyPI 照会と疎通確認のタイムアウト。PyPI の JSON は全リリース履歴を含み `regex` で 7MB・35 秒に達するため、30 秒では取りこぼす |
 | `SurveyBaseDate` | `2026-09-19` | 「調査基準日から◯日前」の計算に使う |
 | `SnapshotDirectory` | 空 | 公開元から取得した生データの保存先。空ならリポジトリ直下の `data\snapshots` |
 

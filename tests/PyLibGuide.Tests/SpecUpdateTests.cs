@@ -153,6 +153,21 @@ public class SpecSourceTests
     {
         Assert.Equal(["pypi", "eol", "pyorg", "peps"], SpecSourceCode.All);
     }
+
+    [Fact]
+    public void 取得結果の区分に一部失敗がある()
+    {
+        // 取りこぼしを「差分なし」と取り違えないための区分
+        Assert.Equal("一部失敗", SpecFetchResult.Partial);
+        Assert.NotEqual(SpecFetchResult.Success, SpecFetchResult.Partial);
+    }
+
+    [Fact]
+    public void HTTPタイムアウトの既定は巨大な応答に耐える長さ()
+    {
+        // PyPI の JSON は regex で 7MB・35 秒に達するため 30 秒では取りこぼす
+        Assert.True(new AppSettings().HttpTimeoutSeconds >= 120);
+    }
 }
 
 /// <summary>

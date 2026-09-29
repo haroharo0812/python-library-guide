@@ -79,6 +79,9 @@ public sealed class SpecFetchResult
     public int PersistedChangeCount { get; set; }
 
     public const string Success = "成功";
+
+    /// <summary>一部を取得できなかった。差分なしと取りこぼしを取り違えないための区分。</summary>
+    public const string Partial = "一部失敗";
     public const string Failed = "失敗";
     public const string Skipped = "中止";
 }

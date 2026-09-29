@@ -45,8 +45,41 @@ start.cmd
 | ⑥ スターターセット | 用途別 8 種の依存構成。uv／pip／requirements.txt のコマンドを生成 |
 | ⑦ 出典一覧 | 74 件。ブラウザで開く、HTTP 疎通のやり直し |
 | ⑧ データ取込 | データベース準備、パラメータシートの取り込み、原典ファイルを開く |
+| ⑨ 仕様更新 | 公開元から最新仕様をダウンロードし、差分を確認してから反映する |
 
 画面の実物は [docs/screenshots](docs/screenshots) にあります。
+
+## 「仕様更新」について
+
+各仕様の公開元から最新の内容をダウンロードし、いま保持している調査結果との差分を出します。
+取得と反映は分けてあり、差分を確認してから DB へ書き込みます。
+
+| コード | 公開元 | 発行者 | 更新対象 |
+| --- | --- | --- | --- |
+| `pypi` | [PyPI JSON API](https://pypi.org/pypi/pip/json) | Python Software Foundation | ライブラリ 472 件の最新版・公開日・対応 Python・ライセンス |
+| `eol` | [endoflife.date API](https://endoflife.date/api/python.json) | endoflife.date | Python 各系列の最新パッチ・初回リリース・バグ修正終了・EOL |
+| `pyorg` | [python.org Downloads API](https://www.python.org/api/v2/downloads/release/?is_published=true) | Python Software Foundation | 最新パッチの裏取り（endoflife.date と突合） |
+| `peps` | [PEPs API](https://peps.python.org/api/peps.json) | Python Software Foundation | 報告書が参照する PEP の状態（Final / Active / Rejected 等） |
+
+いずれも公式または一次情報に近い**機械可読**のエンドポイントです。HTML の書式変更に影響されません。
+
+### 使い方
+
+1. ［接続確認］で 4 件の公開元へ到達できるか確かめる
+2. ［すべて取得］（または公開元を選んで［選択した公開元から取得］）
+   - 取得した生データは `data/snapshots/` に `<日時>_<コード>.json` として残る
+   - この時点では DB のマスタは書き換わらない（差分を出すだけ）
+3. 差分の内容を確認する（「いまの内容」と「公開元の内容」が並ぶ）
+4. ［差分を反映］でマスタへ書き込む
+
+反映するとステータスバーとダッシュボードに「仕様更新 ◯◯ 反映済」と出ます。
+反映後の内容は調査基準日（2026-09-19）時点のものではないため、区別できるようにしています。
+元に戻したい場合は ⑧ データ取込 でパラメータシートを再取込します。
+
+### 対象としている PEP
+
+報告書の本文・出典に出てくる PEP 番号を DB のテキストから拾い、その PEP だけを照会します。
+番号を決め打ちしていないため、取り込むパラメータシートが変われば対象も変わります。
 
 ## 「最新版チェック」について
 
@@ -67,13 +100,16 @@ src/
     Data/                   接続・設定・リポジトリ
     Import/                 xlsx 読み取り・取込・スターターセット定義
     PyPi/                   PyPI クライアント
+    SpecUpdate/             公開元からの取得・差分検出
     Services/               版数指定子の解釈・CSV・リンク確認・コマンド生成
   PyLibGuide.App/           Windows Forms
     Controls/               配色・共通の見た目・簡易棒グラフ
     Tabs/                   8 タブ
-tests/PyLibGuide.Tests/     xUnit（127 件）
+tests/PyLibGuide.Tests/     xUnit（153 件）
 tools/PyLibGuide.UiSmoke/   画面を出さずに取込・照会を確認するコマンド
 db/01_schema.sql            スキーマ定義（冪等）
+db/02_spec_update.sql       仕様更新機能のスキーマ（冪等）
+data/snapshots/             公開元から取得した生データ
 docs/設計書.md              設計書
 docs/screenshots/           画面キャプチャ
 ```
@@ -92,6 +128,12 @@ tools\PyLibGuide.UiSmoke\bin\Release\net10.0-windows\PyLibGuide.UiSmoke.exe veri
 tools\PyLibGuide.UiSmoke\bin\Release\net10.0-windows\PyLibGuide.UiSmoke.exe import "Python最新ライブラリ_パラメータシート_v1.0.xlsx"
 tools\PyLibGuide.UiSmoke\bin\Release\net10.0-windows\PyLibGuide.UiSmoke.exe check pip numpy anthropic
 
+rem 公開元の到達確認・取得・反映（画面を使わずに行う）
+tools\PyLibGuide.UiSmoke\bin\Release\net10.0-windows\PyLibGuide.UiSmoke.exe spec probe
+tools\PyLibGuide.UiSmoke\bin\Release\net10.0-windows\PyLibGuide.UiSmoke.exe spec fetch eol peps
+tools\PyLibGuide.UiSmoke\bin\Release\net10.0-windows\PyLibGuide.UiSmoke.exe spec apply
+tools\PyLibGuide.UiSmoke\bin\Release\net10.0-windows\PyLibGuide.UiSmoke.exe spec peps
+
 rem 全タブを PNG に保存する
 src\PyLibGuide.App\bin\Release\net10.0-windows\PyLibGuide.App.exe --shots docs\screenshots
 ```
@@ -107,9 +149,11 @@ src\PyLibGuide.App\bin\Release\net10.0-windows\PyLibGuide.App.exe --shots docs\s
 | `PyPiBaseUrl` | `https://pypi.org/pypi` | 社内ミラーを使う場合に変更 |
 | `HttpTimeoutSeconds` | `30` | PyPI 照会と疎通確認のタイムアウト |
 | `SurveyBaseDate` | `2026-09-19` | 「調査基準日から◯日前」の計算に使う |
+| `SnapshotDirectory` | 空 | 公開元から取得した生データの保存先。空ならリポジトリ直下の `data\snapshots` |
 
 ## 注意
 
 - 取り込みは全件入れ替えです。PyPI 再取得の結果も消えます。
-- 本アプリはパラメータシートを唯一のデータ源としています。報告書本文（Word / HTML）の記述は取り込んでいません。
+- 本アプリは初期データ源としてパラメータシートのみを使っています。報告書本文（Word / HTML）の記述は取り込んでいません。
+- ⑨ 仕様更新で差分を反映すると、その項目は調査基準日時点の値ではなくなります。報告書（Word / HTML / Excel）側は書き換わりません。
 - 収録内容の限界（各ライブラリの動作検証をしていないこと等）は報告書 第12章のとおりです。

@@ -15,6 +15,10 @@ public sealed class AppSettings
 
     public string ReportDocxPath { get; set; } = "";
     public string ReportHtmlPath { get; set; } = "";
+
+    /// <summary>公開元から取得した生データの保存先。空ならリポジトリ直下の data\snapshots。</summary>
+    public string SnapshotDirectory { get; set; } = "";
+
     public string PyPiBaseUrl { get; set; } = "https://pypi.org/pypi";
     public int HttpTimeoutSeconds { get; set; } = 30;
     public string SurveyBaseDate { get; set; } = "2026-09-19";

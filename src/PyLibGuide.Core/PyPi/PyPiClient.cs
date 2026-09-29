@@ -97,9 +97,21 @@ public sealed class PyPiClient : IDisposable
                 Message = status == CheckStatus.Same ? null : $"{surveyVersion} → {info.Version}",
             };
         }
-        catch (OperationCanceledException)
+        // HttpClient はタイムアウトでも TaskCanceledException を投げるため、
+        // 利用者が中止した場合だけ再送出し、タイムアウトはエラーとして返す。
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             throw;
+        }
+        catch (OperationCanceledException)
+        {
+            return new VersionCheckResult
+            {
+                PackageName = packageName,
+                OldVersion = surveyVersion,
+                StatusName = CheckStatus.Error,
+                Message = $"応答がありません（{_http.Timeout.TotalSeconds:F0} 秒で打ち切り）",
+            };
         }
         catch (Exception ex)
         {

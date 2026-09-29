@@ -25,7 +25,7 @@ internal sealed class DashboardTab : TabBase
             Padding = new Padding(12),
             BackColor = Color.White,
         };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));   // 調査情報
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 62));   // 調査情報
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 92));   // KPI タイル
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 58));    // グラフ
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 42));    // 要対応事項
@@ -116,7 +116,10 @@ internal sealed class DashboardTab : TabBase
             ? "データが取り込まれていません。⑧ データ取込 タブから取り込んでください。"
             : $"文書番号 {survey.DocNo}　{survey.DocVersion}　発行 {survey.IssuedOn:yyyy-MM-dd}　"
               + $"調査基準日 {survey.BaseDate:yyyy-MM-dd}　対象環境 {survey.TargetEnv}　"
-              + $"機密区分 {survey.Confidentiality}　（DB 取込 {survey.ImportedAt:yyyy-MM-dd HH:mm}）";
+              + $"機密区分 {survey.Confidentiality}　（DB 取込 {survey.ImportedAt:yyyy-MM-dd HH:mm}）"
+              + (survey.SpecUpdatedAt is null
+                  ? ""
+                  : $"{Environment.NewLine}※ 公開元からの差分を {survey.SpecUpdatedAt:yyyy-MM-dd HH:mm} に反映済みです。一部の内容は調査基準日時点のものではありません。");
 
         BuildTiles(libs, categories.Count);
 

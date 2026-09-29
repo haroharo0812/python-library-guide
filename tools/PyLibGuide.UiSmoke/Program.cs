@@ -122,6 +122,83 @@ try
                 break;
             }
 
+        case "spec":
+            {
+                // spec probe / spec fetch <code> / spec apply [<code>] / spec peps
+                var sub = args.Length > 1 ? args[1].ToLowerInvariant() : "probe";
+                var specRepo = services.SpecRepository;
+                if (!specRepo.IsReady())
+                {
+                    Console.Error.WriteLine("仕様更新機能のテーブルがありません。db\\02_spec_update.sql を流してください。");
+                    return 4;
+                }
+                var svc = services.CreateSpecUpdateService();
+                var sources = specRepo.GetSources();
+
+                if (sub == "probe")
+                {
+                    foreach (var s in sources)
+                    {
+                        var st = await svc.ProbeAsync(s);
+                        Console.WriteLine($"{s.SourceCode,-6} {s.SourceName,-28} {(st is null ? "到達できず" : "HTTP " + st)}  {s.BaseUrl}");
+                    }
+                    break;
+                }
+
+                if (sub == "peps")
+                {
+                    foreach (var p in specRepo.GetPeps())
+                    {
+                        Console.WriteLine($"PEP {p.PepNo,-5} {p.StatusName,-12} py={p.PythonVersion ?? "—",-6} {(p.InSources ? "[出典]" : "      ")} {p.Title}");
+                    }
+                    break;
+                }
+
+                if (sub == "apply")
+                {
+                    var pending = specRepo.GetChanges(pendingOnly: true);
+                    if (args.Length > 2)
+                    {
+                        pending = [.. pending.Where(c => c.SourceCode == args[2])];
+                    }
+                    Console.WriteLine($"未適用の差分 {pending.Count} 件を反映します。");
+                    var n = specRepo.ApplyChanges(pending);
+                    Console.WriteLine($"反映しました: {n} 件");
+                    break;
+                }
+
+                // fetch
+                var codes = args.Length > 2 ? args[2..] : [.. sources.Select(s => s.SourceCode)];
+                var runId = Guid.NewGuid();
+                foreach (var code in codes)
+                {
+                    var src = sources.FirstOrDefault(s => s.SourceCode == code);
+                    if (src is null) { Console.Error.WriteLine($"不明な公開元: {code}"); continue; }
+
+                    Console.WriteLine($"--- {src.SourceName} ({src.TargetName}) ---");
+                    var last = "";
+                    var progress = new Progress<PyLibGuide.Core.SpecUpdate.SpecUpdateService.Progress>(p =>
+                    {
+                        if (p.Total <= 1 || p.Done == p.Total || p.Message != last)
+                        {
+                            if (p.Total > 1 && p.Done % 100 != 0 && p.Done != p.Total) { return; }
+                            Console.WriteLine("  " + p.Message);
+                            last = p.Message;
+                        }
+                    });
+
+                    var r = await svc.FetchAsync(src, runId, progress);
+                    Console.WriteLine($"  結果={r.ResultName} HTTP={r.HttpStatus} {r.ByteCount:N0} bytes 項目={r.ItemCount:N0} 差分={r.Changes.Count:N0}");
+                    if (r.SnapshotPath is not null) { Console.WriteLine($"  保存: {r.SnapshotPath}"); }
+                    foreach (var c in r.Changes.Take(25))
+                    {
+                        Console.WriteLine($"    [{c.ChangeKind}] {c.TargetKind} {c.TargetKey} / {c.FieldName}: {c.OldValue ?? "—"} → {c.NewValue ?? "—"}");
+                    }
+                    if (r.Changes.Count > 25) { Console.WriteLine($"    ... 他 {r.Changes.Count - 25} 件"); }
+                }
+                break;
+            }
+
         default:
             Console.Error.WriteLine($"不明なコマンド: {command}");
             return 1;

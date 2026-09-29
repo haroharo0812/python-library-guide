@@ -11,13 +11,18 @@ public sealed class SurveyServices
     public AppSettings Settings { get; }
     public SqlConnectionFactory Factory { get; }
     public SurveyRepository Repository { get; }
+    public SpecRepository SpecRepository { get; }
 
     public SurveyServices(AppSettings? settings = null)
     {
         Settings = settings ?? AppSettings.Load();
         Factory = new SqlConnectionFactory(Settings.ConnectionString);
         Repository = new SurveyRepository(Factory);
+        SpecRepository = new SpecRepository(Factory);
     }
+
+    public SpecUpdate.SpecUpdateService CreateSpecUpdateService() =>
+        new(SpecRepository, Repository, Settings);
 
     public ParameterSheetImporter CreateImporter() => new(Factory);
 
@@ -27,7 +32,10 @@ public sealed class SurveyServices
     public Services.LinkChecker CreateLinkChecker() =>
         new(Settings.HttpTimeoutSeconds);
 
-    /// <summary>データベースが無ければ作り、スキーマを適用する。</summary>
+    /// <summary>
+    /// データベースが無ければ作り、スキーマを適用する。
+    /// 同じフォルダに 02_ 以降の追加スキーマがあれば続けて流す。
+    /// </summary>
     public string EnsureDatabase(string schemaSqlPath)
     {
         if (!File.Exists(schemaSqlPath))
@@ -47,26 +55,37 @@ public sealed class SurveyServices
             cmd.ExecuteNonQuery();
         }
 
-        // スキーマを GO 単位で流す（USE 文は対象 DB へ繋いでいるので読み飛ばす）
-        var script = File.ReadAllText(schemaSqlPath);
-        var batches = SplitBatches(script);
+        // 01_ に続けて、同じフォルダの 02_ 以降も番号順に流す
+        var folder = Path.GetDirectoryName(Path.GetFullPath(schemaSqlPath))!;
+        var scripts = Directory.GetFiles(folder, "*.sql")
+                               .OrderBy(p => Path.GetFileName(p), StringComparer.Ordinal)
+                               .ToList();
+        if (!scripts.Contains(Path.GetFullPath(schemaSqlPath)))
+        {
+            scripts.Insert(0, Path.GetFullPath(schemaSqlPath));
+        }
+
         using var conn = Factory.Create();
         var applied = 0;
-        foreach (var batch in batches)
+        foreach (var script in scripts)
         {
-            var text = batch.Trim();
-            if (text.Length == 0) { continue; }
-            if (text.StartsWith("USE ", StringComparison.OrdinalIgnoreCase)) { continue; }
-            if (text.StartsWith("IF DB_ID", StringComparison.OrdinalIgnoreCase)) { continue; }
-            if (text.StartsWith("ALTER DATABASE", StringComparison.OrdinalIgnoreCase)) { continue; }
+            foreach (var batch in SplitBatches(File.ReadAllText(script)))
+            {
+                var text = batch.Trim();
+                if (text.Length == 0) { continue; }
+                // USE 文は対象 DB へ繋いでいるので読み飛ばす
+                if (text.StartsWith("USE ", StringComparison.OrdinalIgnoreCase)) { continue; }
+                if (text.StartsWith("IF DB_ID", StringComparison.OrdinalIgnoreCase)) { continue; }
+                if (text.StartsWith("ALTER DATABASE", StringComparison.OrdinalIgnoreCase)) { continue; }
 
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = text;
-            cmd.CommandTimeout = 120;
-            cmd.ExecuteNonQuery();
-            applied++;
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = text;
+                cmd.CommandTimeout = 120;
+                cmd.ExecuteNonQuery();
+                applied++;
+            }
         }
-        return $"データベース {dbName} を準備しました（バッチ {applied} 件）。";
+        return $"データベース {dbName} を準備しました（スクリプト {scripts.Count} 本・バッチ {applied} 件）。";
     }
 
     /// <summary>GO 行でスクリプトを分割する。</summary>

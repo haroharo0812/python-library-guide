@@ -25,8 +25,10 @@ internal sealed class MainForm : Form
     private readonly StarterSetTab _starter = new() { TabTitle = "⑥ スターターセット" };
     private readonly SourceTab _source = new() { TabTitle = "⑦ 出典一覧" };
     private readonly ImportTab _import = new() { TabTitle = "⑧ データ取込" };
+    private readonly SpecUpdateTab _specUpdate = new() { TabTitle = "⑨ 仕様更新" };
 
-    private TabBase[] AllTabs => [_dashboard, _library, _parameter, _runtime, _versionCheck, _starter, _source, _import];
+    private TabBase[] AllTabs =>
+        [_dashboard, _library, _parameter, _runtime, _versionCheck, _starter, _source, _import, _specUpdate];
 
     internal MainForm(SurveyServices services)
     {
@@ -62,6 +64,7 @@ internal sealed class MainForm : Form
 
         _tabs.SelectedIndexChanged += (_, _) => CurrentTab()?.EnsureLoaded();
         _import.Imported += (_, _) => ReloadAll();
+        _specUpdate.Applied += (_, _) => ReloadAll();
 
         // Dock=Fill は Top/Bottom より先に Add する
         Controls.Add(_tabs);
@@ -82,6 +85,7 @@ internal sealed class MainForm : Form
         var data = new ToolStripMenuItem("データ(&D)");
         data.DropDownItems.Add(NewItem("すべて再読み込み(&R)", ReloadAll, Keys.F5));
         data.DropDownItems.Add(NewItem("データ取込タブを開く", () => _tabs.SelectedIndex = 7));
+        data.DropDownItems.Add(NewItem("仕様更新タブを開く", () => _tabs.SelectedIndex = 8));
         menu.Items.Add(data);
 
         var help = new ToolStripMenuItem("ヘルプ(&H)");
@@ -157,7 +161,12 @@ internal sealed class MainForm : Form
             _statusCount.Text = survey is null
                 ? msg
                 : $"{survey.DocNo}　{survey.DocVersion}　ライブラリ {survey.LibraryCount:N0} 件 / 出典 {survey.SourceCount} 件";
-            _statusBase.Text = survey is null ? "" : $"調査基準日 {survey.BaseDate:yyyy-MM-dd}";
+            _statusBase.Text = survey is null
+                ? ""
+                : survey.SpecUpdatedAt is null
+                    ? $"調査基準日 {survey.BaseDate:yyyy-MM-dd}"
+                    : $"調査基準日 {survey.BaseDate:yyyy-MM-dd}　仕様更新 {survey.SpecUpdatedAt:yyyy-MM-dd HH:mm} 反映済";
+            _statusBase.ForeColor = survey?.SpecUpdatedAt is null ? System.Drawing.Color.Black : UiTheme.Warn;
         }
         catch (Exception ex)
         {
@@ -229,8 +238,8 @@ internal sealed class MainForm : Form
     {
         var s = title;
         foreach (var c in Path.GetInvalidFileNameChars()) { s = s.Replace(c, '_'); }
-        return s.Replace("①", "").Replace("②", "").Replace("③", "").Replace("④", "")
-                .Replace("⑤", "").Replace("⑥", "").Replace("⑦", "").Replace("⑧", "")
-                .Replace("／", "-").Replace(" ", "").Trim();
+        // 丸数字（①〜⑳）はファイル名から落とす。連番は呼び出し側で付けている。
+        s = new string([.. s.Where(c => c is < '①' or > '⑳')]);
+        return s.Replace("／", "-").Replace(" ", "").Trim();
     }
 }

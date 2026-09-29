@@ -28,3 +28,5 @@ venv/
 Thumbs.db
 Desktop.ini
 ~$*
+# ===== 公開元から取得した生データ (再取得できる) =====
+data/snapshots/

@@ -40,7 +40,8 @@ public sealed class SurveyRepository(SqlConnectionFactory factory)
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT doc_no, doc_version, issued_on, base_date, target_env, confidentiality,
-                   library_count, source_count, imported_at, source_file
+                   library_count, source_count, imported_at, source_file,
+                   TRY_CAST(spec_updated_at AS datetime2(0)) AS spec_updated_at
             FROM dbo.m_survey WHERE survey_id = 1
             """;
         using var r = cmd.ExecuteReader();
@@ -57,6 +58,7 @@ public sealed class SurveyRepository(SqlConnectionFactory factory)
             SourceCount = r.GetInt("source_count"),
             ImportedAt = r.GetDateTimeOrNull("imported_at") ?? default,
             SourceFile = r.GetStringOrNull("source_file"),
+            SpecUpdatedAt = r.GetDateTimeOrNull("spec_updated_at"),
         };
     }
 

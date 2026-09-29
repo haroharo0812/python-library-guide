@@ -33,6 +33,9 @@ public sealed class SurveyInfo
     public int SourceCount { get; init; }
     public DateTime ImportedAt { get; init; }
     public string? SourceFile { get; init; }
+
+    /// <summary>公開元からの差分を反映した日時。未反映なら null。</summary>
+    public DateTime? SpecUpdatedAt { get; init; }
 }
 
 public sealed class LibraryRow

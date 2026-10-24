@@ -53,6 +53,13 @@ public sealed class SurveyServices
             using var cmd = master.CreateCommand();
             cmd.CommandText = $"IF DB_ID(N'{dbName.Replace("'", "''")}') IS NULL CREATE DATABASE [{dbName.Replace("]", "]]")}]";
             cmd.ExecuteNonQuery();
+
+            // SQL Server Express は新しい DB を AUTO_CLOSE ON で作る。使っていない間に DB が閉じ、
+            // 起動のたびに開き直して数秒遅れるので OFF にする（既にある DB にも効く）
+            using var autoClose = master.CreateCommand();
+            autoClose.CommandText = "IF EXISTS (SELECT 1 FROM sys.databases WHERE name = @n AND is_auto_close_on = 1) BEGIN DECLARE @off nvarchar(400) = N'ALTER DATABASE ' + QUOTENAME(@n) + N' SET AUTO_CLOSE OFF'; EXEC (@off); END";
+            autoClose.Parameters.AddWithValue("@n", dbName);
+            autoClose.ExecuteNonQuery();
         }
 
         // 01_ に続けて、同じフォルダの 02_ 以降も番号順に流す

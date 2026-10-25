@@ -1,0 +1,2582 @@
+{
+ "system": "Python 最新ライブラリ調査ビューア",
+ "doc": "システム仕様書",
+ "out": "../システム仕様書.pdf",
+ "subtitle": "パラメータシートを SQL Server に取り込み、絞り込み・PyPI 照会・公開元からの仕様更新を行う WinForms アプリの仕様",
+ "cover": [
+  [
+   "版数",
+   "第 1.0 版"
+  ],
+  [
+   "発行日",
+   "2026-10-25"
+  ],
+  [
+   "対象",
+   "Python 最新ライブラリ調査ビューア PyLibGuide.App (csproj に版数指定なし＝既定 1.0.0)"
+  ],
+  [
+   "動作環境",
+   "Windows 11・.NET 10・SQL Server 2022 Express (.\\SQLEXPRESS)"
+  ]
+ ],
+ "chapters": [
+  {
+   "title": "システム概要",
+   "sections": [
+    {
+     "title": "目的",
+     "blocks": [
+      {
+       "p": "報告書「Python 最新ライブラリ調査報告書 (PY-SRV-2026-001)」と別紙パラメータシートの内容を、探す (472 ライブラリの絞り込み)・引く (パラメータシート 14 枚の参照)・確かめる (PyPI への照会と公開元からの仕様更新) の 3 つの操作で扱えるようにする。"
+      }
+     ]
+    },
+    {
+     "title": "利用者・範囲・前提",
+     "blocks": [
+      {
+       "items": [
+        [
+         "利用者",
+         "調査結果を参照する担当者。アプリ内に認証・権限の区別は無い (DB は Windows 統合認証)。"
+        ],
+        [
+         "範囲",
+         "パラメータシートの取込、一覧の絞り込み・参照・CSV 出力、PyPI 照会と結果保存、出典の疎通確認、公開元 4 件からの取得・差分・反映、スターターセットのコマンド生成。"
+        ],
+        [
+         "対象外",
+         "報告書本文 (Word / HTML) の取り込み、パッケージの実インストールや動作検証、報告書そのものの改訂、③パラメータ参照の内容 (HTML の公式文書由来) の自動更新。"
+        ],
+        [
+         "前提",
+         "Windows 11、.NET 10、SQL Server 2022 Express (.\\SQLEXPRESS)。ネットワークは照会・疎通確認・仕様更新のときだけ使う。"
+        ]
+       ],
+       "head": "項目"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "システム構成",
+   "sections": [
+    {
+     "title": "構成図",
+     "blocks": [
+      {
+       "diagram": "<svg xmlns='http://www.w3.org/2000/svg' width='660' height='330' font-family='Yu Gothic UI' font-size='12'>\n<defs><marker id='a' markerWidth='8' markerHeight='8' refX='7' refY='4' orient='auto'><path d='M0,0 L8,4 L0,8 z' fill='#444'/></marker></defs>\n<rect x='10' y='20' width='150' height='70' rx='6' fill='#f6f3ec' stroke='#9a7b3f'/>\n<text x='85' y='45' text-anchor='middle' font-weight='bold'>パラメータシート</text>\n<text x='85' y='65' text-anchor='middle'>xlsx (15 シート)</text>\n<rect x='10' y='120' width='150' height='110' rx='6' fill='#eef3f9' stroke='#5b7aa5'/>\n<text x='85' y='142' text-anchor='middle' font-weight='bold'>公開元 (HTTPS)</text>\n<text x='85' y='164' text-anchor='middle'>PyPI JSON API</text>\n<text x='85' y='182' text-anchor='middle'>endoflife.date API</text>\n<text x='85' y='200' text-anchor='middle'>python.org / PEPs API</text>\n<text x='85' y='218' text-anchor='middle'>出典 URL 74 件</text>\n<rect x='210' y='20' width='210' height='210' rx='6' fill='#eef6f1' stroke='#4f8a6e'/>\n<text x='315' y='42' text-anchor='middle' font-weight='bold'>PyLibGuide.Core</text>\n<text x='315' y='66' text-anchor='middle'>XlsxReader / ParameterSheetImporter</text>\n<text x='315' y='88' text-anchor='middle'>SurveyRepository / SpecRepository</text>\n<text x='315' y='110' text-anchor='middle'>PyPiClient / LinkChecker</text>\n<text x='315' y='132' text-anchor='middle'>SpecUpdateService / SpecClients</text>\n<text x='315' y='154' text-anchor='middle'>PythonSpec / CommandBuilder</text>\n<text x='315' y='176' text-anchor='middle'>CsvExporter / StarterSetSeed</text>\n<text x='315' y='198' text-anchor='middle'>SurveyServices (入口)</text>\n<rect x='470' y='20' width='180' height='130' rx='6' fill='#f3eef6' stroke='#7a5b9a'/>\n<text x='560' y='42' text-anchor='middle' font-weight='bold'>PyLibGuide.App</text>\n<text x='560' y='66' text-anchor='middle'>MainForm (9 タブ)</text>\n<text x='560' y='88' text-anchor='middle'>Tabs/*Tab.cs</text>\n<text x='560' y='110' text-anchor='middle'>Controls (BarChart・UiTheme)</text>\n<text x='560' y='132' text-anchor='middle'>appsettings.json</text>\n<rect x='470' y='170' width='180' height='60' rx='6' fill='#fff' stroke='#888'/>\n<text x='560' y='194' text-anchor='middle'>PyLibGuide.UiSmoke</text>\n<text x='560' y='214' text-anchor='middle'>(コンソール・install.cmd)</text>\n<rect x='210' y='265' width='210' height='55' rx='6' fill='#fdf6e3' stroke='#b08a2e'/>\n<text x='315' y='288' text-anchor='middle' font-weight='bold'>SQL Server Express</text>\n<text x='315' y='306' text-anchor='middle'>.\\SQLEXPRESS / PyLibGuideDb</text>\n<rect x='470' y='265' width='180' height='55' rx='6' fill='#fff' stroke='#888'/>\n<text x='560' y='288' text-anchor='middle'>data\\snapshots\\*.json</text>\n<text x='560' y='306' text-anchor='middle'>CSV・コマンドファイル</text>\n<line x1='160' y1='55' x2='208' y2='70' stroke='#444' marker-end='url(#a)'/>\n<line x1='160' y1='175' x2='208' y2='150' stroke='#444' marker-end='url(#a)'/>\n<line x1='468' y1='90' x2='422' y2='100' stroke='#444' marker-end='url(#a)'/>\n<line x1='468' y1='200' x2='422' y2='190' stroke='#444' marker-end='url(#a)'/>\n<line x1='315' y1='230' x2='315' y2='263' stroke='#444' marker-end='url(#a)'/>\n<line x1='420' y1='230' x2='520' y2='263' stroke='#444' marker-end='url(#a)'/>\n</svg>",
+       "cap": "システム構成",
+       "desc": "App (画面) と UiSmoke (コンソール) が Core を通じて SQL Server の PyLibGuideDb を読み書きする。初期データはパラメータシート、更新データは HTTPS の公開元から取得し、生データはファイルにも残す。"
+      }
+     ]
+    },
+    {
+     "title": "技術スタック",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "区分",
+         "内容",
+         "版"
+        ],
+        "rows": [
+         [
+          "言語",
+          "C# (LangVersion latest)",
+          "—"
+         ],
+         [
+          "UI",
+          "Windows Forms (net10.0-windows)",
+          ".NET 10"
+         ],
+         [
+          "DB",
+          "SQL Server 2022 Express",
+          "16.0 (RTM-GDR)"
+         ],
+         [
+          "DB 接続",
+          "Microsoft.Data.SqlClient",
+          "7.1.0"
+         ],
+         [
+          "その他パッケージ",
+          "System.Security.Cryptography.Pkcs (Core)",
+          "10.0.13"
+         ],
+         [
+          "xlsx 読み取り",
+          "System.IO.Compression + System.Xml による自前実装 (XlsxReader)",
+          "—"
+         ],
+         [
+          "グラフ",
+          "System.Drawing による自前描画 (BarChart・EOL 帯)",
+          "—"
+         ],
+         [
+          "テスト",
+          "xUnit",
+          "—"
+         ]
+        ],
+        "widths": [
+         "30mm",
+         "",
+         "32mm"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "プロジェクトとフォルダー構成",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "プロジェクト",
+         "種別",
+         "役割"
+        ],
+        "rows": [
+         [
+          "PyLibGuide.Core",
+          "クラスライブラリ",
+          "モデル・データアクセス・xlsx 取込・PyPI 照会・仕様更新・版数指定子の解釈"
+         ],
+         [
+          "PyLibGuide.App",
+          "Windows Forms",
+          "画面 (9 タブ)"
+         ],
+         [
+          "PyLibGuide.Tests",
+          "xUnit",
+          "単体・結合テスト 155 件"
+         ],
+         [
+          "PyLibGuide.UiSmoke",
+          "コンソール",
+          "画面を出さずにデータ層を動かす確認・取込用コマンド"
+         ]
+        ],
+        "widths": [
+         "35mm",
+         "28mm",
+         ""
+        ]
+       }
+      },
+      {
+       "code": "PyLibGuide.slnx\ninstall.cmd / start.cmd\nsrc/PyLibGuide.Core/  Models/ Data/ Import/ PyPi/ SpecUpdate/ Services/ SurveyServices.cs\nsrc/PyLibGuide.App/   Controls/ Tabs/ MainForm.cs Program.cs appsettings.json\ntests/PyLibGuide.Tests/\ntools/PyLibGuide.UiSmoke/\ndb/01_schema.sql      スキーマ (冪等)\ndb/02_spec_update.sql 仕様更新機能のスキーマ (冪等)\ndata/snapshots/       公開元から取得した生データ\ndocs/設計書.md, docs/screenshots/\nPython最新ライブラリ_パラメータシート_v1.0.xlsx / 調査報告書_v1.0.docx / index.html (報告書本体・本アプリの対象外)"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "機能仕様",
+   "sections": [
+    {
+     "title": "機能一覧",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "機能 ID",
+         "機能",
+         "画面",
+         "実装"
+        ],
+        "rows": [
+         [
+          "F-01",
+          "DB の準備 (作成・スキーマ適用)",
+          "⑧ / UiSmoke schema / install",
+          "SurveyServices.EnsureDatabase"
+         ],
+         [
+          "F-02",
+          "パラメータシートの取込 (全件入れ替え)",
+          "⑧ / UiSmoke import",
+          "XlsxWorkbook, ParameterSheetImporter, StarterSetSeed"
+         ],
+         [
+          "F-03",
+          "ダッシュボード集計",
+          "①",
+          "SurveyRepository, DashboardTab"
+         ],
+         [
+          "F-04",
+          "ライブラリの絞り込み・詳細",
+          "②",
+          "SurveyRepository, PythonSpec.Allows"
+         ],
+         [
+          "F-05",
+          "パラメータシートの参照",
+          "③",
+          "SurveyRepository"
+         ],
+         [
+          "F-06",
+          "ランタイム／EOL の表示",
+          "④",
+          "RuntimeTab (EolTimeline)"
+         ],
+         [
+          "F-07",
+          "PyPI 最新版チェックと結果保存",
+          "⑤ / UiSmoke check",
+          "PyPiClient, SurveyRepository.SaveVersionChecks"
+         ],
+         [
+          "F-08",
+          "導入コマンドの生成",
+          "⑥",
+          "CommandBuilder"
+         ],
+         [
+          "F-09",
+          "出典の疎通確認",
+          "⑦",
+          "LinkChecker, SurveyRepository.UpdateSourceStatus"
+         ],
+         [
+          "F-10",
+          "公開元の接続確認",
+          "⑨ / UiSmoke spec probe",
+          "SpecUpdateService.ProbeAsync"
+         ],
+         [
+          "F-11",
+          "公開元からの取得と差分検出",
+          "⑨ / UiSmoke spec fetch",
+          "SpecUpdateService.FetchAsync, SpecClients"
+         ],
+         [
+          "F-12",
+          "差分の反映",
+          "⑨ / UiSmoke spec apply",
+          "SpecRepository.ApplyChanges"
+         ],
+         [
+          "F-13",
+          "CSV 出力",
+          "② ③",
+          "CsvExporter"
+         ],
+         [
+          "F-14",
+          "原典ファイルを開く",
+          "メニュー / ⑧",
+          "Process.Start (ShellExecute)"
+         ],
+         [
+          "F-15",
+          "画面の自動撮影",
+          "--shots",
+          "MainForm.CaptureAllTabs"
+         ]
+        ],
+        "widths": [
+         "16mm",
+         "52mm",
+         "38mm",
+         ""
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "機能ごとの処理概要",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "ID",
+         "入力",
+         "処理",
+         "出力・例外"
+        ],
+        "rows": [
+         [
+          "F-01",
+          "01_schema.sql",
+          "master 接続で DB を作り、AUTO_CLOSE OFF・RECOVERY SIMPLE にする。GO で分割して流し、同じフォルダーの 02_ 以降も続けて流す。",
+          "実行結果の文字列。ファイルが無ければログに表示。"
+         ],
+         [
+          "F-02",
+          "xlsx",
+          "ZIP+XML で全シートを読み、00_表紙→m_survey、02_Pythonランタイム→m_runtime、10_ライブラリ一覧→m_category/m_library、14_出典一覧→m_source、14 シート→m_sheet/m_sheet_column/t_sheet_cell、スターターセット定義→m_starter_set/item。トランザクション内で子から削除して投入 (セル・ライブラリは SqlBulkCopy)。",
+          "件数と所要時間、t_import_log。失敗時はロールバック。"
+         ],
+         [
+          "F-04",
+          "条件",
+          "キーワード・分類・Windows 留意・更新 2 年・差異ありは SQL (v_library) で、対応 Python は取得後に PythonSpec.Allows で判定する。",
+          "行の一覧。"
+         ],
+         [
+          "F-07",
+          "対象・同時実行数",
+          "SemaphoreSlim で 1〜16 並列に GET /pypi/<名前>/json。版数を CompareVersions で比較して 5 区分に判定する。UI 更新は BeginInvoke。",
+          "結果一覧。保存で t_version_check と m_library.checked_* を更新。"
+         ],
+         [
+          "F-09",
+          "表示中の出典",
+          "同時 6 並列で GET (HEAD を拒むサイトがあるため)。200〜399 を成功とする。",
+          "m_source.last_status / last_checked。到達できなければ null。"
+         ],
+         [
+          "F-11",
+          "公開元",
+          "ダウンロード→data\\snapshots へ保存→解析→DB と突合→t_spec_change に記録。マスタは書き換えない。pypi は 8 並列で取得し、失敗分を 2 並列で 1 度だけ取り直す。残れば「一部失敗」。",
+          "t_spec_fetch・t_spec_change、m_spec_source の最終状態。"
+         ],
+         [
+          "F-12",
+          "未反映の差分",
+          "項目名→列の辞書 (ライブラリ: 最新版・公開日・対応Python・ライセンス、ランタイム: 最新パッチ・バグ修正終了・EOL、PEP: 状態) で該当列を更新し、applied_at と m_survey.spec_updated_at を記録する。辞書に無い項目・対象が無い行は反映しない。",
+          "反映件数。"
+         ],
+         [
+          "F-13",
+          "表示中の行",
+          "全項目を CSV 化して保存する。",
+          "BOM 付き UTF-8。"
+         ],
+         [
+          "F-15",
+          "出力先",
+          "全タブを順に表示し DrawToBitmap で保存する。",
+          "PNG 9 枚。終了コード 0 / 9。"
+         ]
+        ],
+        "widths": [
+         "12mm",
+         "26mm",
+         "",
+         "42mm"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "画面仕様",
+   "sections": [
+    {
+     "title": "画面一覧",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "画面 ID",
+         "タブ",
+         "クラス／ファイル",
+         "役割"
+        ],
+        "rows": [
+         [
+          "S-00",
+          "メイン画面",
+          "MainForm.cs",
+          "メニュー・タブ・状態表示・初回案内・再読み込み・自動撮影"
+         ],
+         [
+          "S-01",
+          "① ダッシュボード",
+          "Tabs/DashboardTab.cs",
+          "調査メタ情報・KPI タイル 8 種・横棒グラフ 3 種・要対応事項 7 件"
+         ],
+         [
+          "S-02",
+          "② ライブラリ一覧",
+          "Tabs/LibraryTab.cs",
+          "472 件の絞り込み (キーワード・分類・Windows 留意・対応 Python 等)・詳細・CSV"
+         ],
+         [
+          "S-03",
+          "③ パラメータ参照",
+          "Tabs/ParameterTab.cs",
+          "パラメータシート 14 枚を原典どおりに参照・行の絞り込み・CSV"
+         ],
+         [
+          "S-04",
+          "④ ランタイム／EOL",
+          "Tabs/RuntimeTab.cs",
+          "Python 各系列のサポート期限の帯グラフと一覧・残り日数"
+         ],
+         [
+          "S-05",
+          "⑤ 最新版チェック",
+          "Tabs/VersionCheckTab.cs",
+          "PyPI JSON API へ照会し調査時の版数と比較・結果保存"
+         ],
+         [
+          "S-06",
+          "⑥ スターターセット",
+          "Tabs/StarterSetTab.cs",
+          "用途別 8 セットの構成と uv／pip／requirements.txt の導入コマンド生成"
+         ],
+         [
+          "S-07",
+          "⑦ 出典一覧",
+          "Tabs/SourceTab.cs",
+          "出典 74 件・ブラウザで開く・HTTP 疎通の再確認"
+         ],
+         [
+          "S-08",
+          "⑧ データ取込",
+          "Tabs/ImportTab.cs",
+          "DB 準備・パラメータシートの全件取込・原典ファイルを開く・取込履歴"
+         ],
+         [
+          "S-09",
+          "⑨ 仕様更新",
+          "Tabs/SpecUpdateTab.cs",
+          "公開元 4 件から最新仕様を取得し差分を確認して反映"
+         ],
+         [
+          "S-10",
+          "このアプリについて",
+          "MainForm.ShowAbout",
+          "データ源と接続先の表示"
+         ]
+        ],
+        "widths": [
+         "16mm",
+         "32mm",
+         "42mm",
+         ""
+        ]
+       }
+      },
+      {
+       "p": "各タブは TabBase を継承し、BuildUi (部品の組み立て) と LoadData (データ読み込み) を持つ。LoadData は初回表示時 (EnsureLoaded) と再読み込み時 (Reload) に呼ばれ、例外は「データの読み込みに失敗しました」として表示する。"
+      }
+     ]
+    },
+    {
+     "title": "入力項目の規則",
+     "blocks": [
+      {
+       "items": [
+        [
+         "キーワード (②)",
+         "部分一致。LIKE の特殊文字 [ % _ は EscapeLike で退避する。"
+        ],
+        [
+         "対応 Python (②)",
+         "選択式 3.10〜3.15。"
+        ],
+        [
+         "同時実行数 (⑤)",
+         "NumericUpDown 1〜16、既定 8。"
+        ],
+        [
+         "対象 (⑤)",
+         "主要 30 件／全 472 件／分類別。"
+        ],
+        [
+         "出力形式・Python (⑥)",
+         "uv / pip / requirements、3.14・3.13・3.12・3.15。"
+        ],
+        [
+         "パラメータシート (⑧)",
+         "ファイル選択 (*.xlsx)。存在しなければ取込しない。"
+        ],
+        [
+         "確認",
+         "照会・疎通確認・取込・取得・反映の前に OK/キャンセルの確認を出す。"
+        ]
+       ],
+       "head": "項目"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "データ仕様",
+   "sections": [
+    {
+     "title": "テーブル一覧",
+     "blocks": [
+      {
+       "p": "データベース名は PyLibGuideDb。db\\01_schema.sql と db\\02_spec_update.sql は冪等で、再実行しても既存データを消さない。検索・集計の対象は型付きテーブル、参照のみのシートは汎用テーブル (m_sheet・m_sheet_column・t_sheet_cell) に持つ。"
+      },
+      {
+       "table": {
+        "head": [
+         "テーブル",
+         "件数",
+         "内容"
+        ],
+        "rows": [
+         [
+          "m_survey",
+          "1",
+          "調査のメタ情報"
+         ],
+         [
+          "m_category",
+          "29",
+          "分類"
+         ],
+         [
+          "m_library",
+          "472",
+          "ライブラリ"
+         ],
+         [
+          "m_runtime",
+          "7",
+          "ランタイム"
+         ],
+         [
+          "m_source",
+          "74",
+          "出典"
+         ],
+         [
+          "m_sheet",
+          "14",
+          "シート定義"
+         ],
+         [
+          "m_sheet_column",
+          "94",
+          "列定義"
+         ],
+         [
+          "t_sheet_cell",
+          "6,736",
+          "セル値"
+         ],
+         [
+          "m_starter_set",
+          "8",
+          "スターターセット"
+         ],
+         [
+          "m_starter_item",
+          "70",
+          "セットの構成"
+         ],
+         [
+          "t_version_check",
+          "可変",
+          "PyPI 照会の履歴"
+         ],
+         [
+          "t_import_log",
+          "可変",
+          "取込ログ"
+         ],
+         [
+          "m_spec_source",
+          "4",
+          "公開元"
+         ],
+         [
+          "t_spec_fetch",
+          "可変",
+          "取得履歴"
+         ],
+         [
+          "t_spec_change",
+          "可変",
+          "差分"
+         ],
+         [
+          "m_pep",
+          "16",
+          "PEP の現況"
+         ]
+        ],
+        "widths": [
+         "40mm",
+         "18mm",
+         ""
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "テーブル定義",
+     "break": true,
+     "blocks": [
+      {
+       "h3": "m_survey　調査のメタ情報 (1 行)"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー・既定",
+         "説明"
+        ],
+        "rows": [
+         [
+          "survey_id",
+          "int",
+          "×",
+          "PK",
+          "調査 ID"
+         ],
+         [
+          "doc_no",
+          "nvarchar(50)",
+          "×",
+          "",
+          "文書番号 (PY-SRV-2026-001)"
+         ],
+         [
+          "doc_version",
+          "nvarchar(20)",
+          "×",
+          "",
+          "版数"
+         ],
+         [
+          "issued_on",
+          "date",
+          "×",
+          "",
+          "発行日"
+         ],
+         [
+          "base_date",
+          "date",
+          "×",
+          "",
+          "調査基準日"
+         ],
+         [
+          "target_env",
+          "nvarchar(200)",
+          "×",
+          "",
+          "対象環境"
+         ],
+         [
+          "confidentiality",
+          "nvarchar(50)",
+          "×",
+          "",
+          "機密区分"
+         ],
+         [
+          "library_count",
+          "int",
+          "×",
+          "既定 0",
+          "ライブラリ件数"
+         ],
+         [
+          "source_count",
+          "int",
+          "×",
+          "既定 0",
+          "出典件数"
+         ],
+         [
+          "imported_at",
+          "datetime2(0)",
+          "×",
+          "既定 SYSDATETIME()",
+          "取込日時"
+         ],
+         [
+          "source_file",
+          "nvarchar(500)",
+          "○",
+          "",
+          "取込元ファイル"
+         ],
+         [
+          "spec_updated_at",
+          "datetime2(0)",
+          "○",
+          "02 で追加",
+          "仕様更新の反映日時"
+         ]
+        ],
+        "widths": [
+         "36mm",
+         "28mm",
+         "14mm",
+         "22mm",
+         ""
+        ]
+       }
+      },
+      {
+       "h3": "m_category　ライブラリの分類 (29 件)"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー・既定",
+         "説明"
+        ],
+        "rows": [
+         [
+          "category_id",
+          "int",
+          "×",
+          "PK IDENTITY",
+          "分類 ID"
+         ],
+         [
+          "category_name",
+          "nvarchar(100)",
+          "×",
+          "UNIQUE",
+          "分類名"
+         ],
+         [
+          "sort_no",
+          "int",
+          "×",
+          "既定 0",
+          "並び順"
+         ]
+        ],
+        "widths": [
+         "36mm",
+         "28mm",
+         "14mm",
+         "22mm",
+         ""
+        ]
+       }
+      },
+      {
+       "h3": "m_library　ライブラリ一覧 (472 件、10_ライブラリ一覧 の型付き表現)"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー・既定",
+         "説明"
+        ],
+        "rows": [
+         [
+          "library_id",
+          "int",
+          "×",
+          "PK IDENTITY",
+          "ライブラリ ID"
+         ],
+         [
+          "seq_no",
+          "int",
+          "×",
+          "",
+          "No"
+         ],
+         [
+          "package_name",
+          "nvarchar(120)",
+          "×",
+          "UNIQUE",
+          "パッケージ名"
+         ],
+         [
+          "category_id",
+          "int",
+          "×",
+          "FK→m_category",
+          "分類"
+         ],
+         [
+          "latest_version",
+          "nvarchar(60)",
+          "×",
+          "",
+          "最新版 (調査時)"
+         ],
+         [
+          "released_on",
+          "date",
+          "○",
+          "IX",
+          "公開日"
+         ],
+         [
+          "requires_python",
+          "nvarchar(120)",
+          "○",
+          "",
+          "対応 Python"
+         ],
+         [
+          "license_name",
+          "nvarchar(200)",
+          "○",
+          "",
+          "ライセンス"
+         ],
+         [
+          "windows_note",
+          "nvarchar(60)",
+          "×",
+          "既定 —、IX",
+          "Windows 留意区分"
+         ],
+         [
+          "is_stale",
+          "bit",
+          "×",
+          "既定 0",
+          "更新 2 年以上前"
+         ],
+         [
+          "description",
+          "nvarchar(1000)",
+          "○",
+          "",
+          "用途・特徴"
+         ],
+         [
+          "checked_version",
+          "nvarchar(60)",
+          "○",
+          "",
+          "PyPI 再取得の版数"
+         ],
+         [
+          "checked_at",
+          "datetime2(0)",
+          "○",
+          "",
+          "再取得日時"
+         ],
+         [
+          "check_status",
+          "nvarchar(30)",
+          "○",
+          "",
+          "再取得の判定"
+         ]
+        ],
+        "widths": [
+         "36mm",
+         "28mm",
+         "14mm",
+         "22mm",
+         ""
+        ]
+       }
+      },
+      {
+       "h3": "m_runtime　Python ランタイム (7 件)"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー・既定",
+         "説明"
+        ],
+        "rows": [
+         [
+          "runtime_id",
+          "int",
+          "×",
+          "PK IDENTITY",
+          "ID"
+         ],
+         [
+          "series",
+          "nvarchar(20)",
+          "×",
+          "UNIQUE",
+          "系列 (3.9〜3.15)"
+         ],
+         [
+          "latest_patch",
+          "nvarchar(40)",
+          "○",
+          "",
+          "最新パッチ"
+         ],
+         [
+          "first_release",
+          "nvarchar(40)",
+          "○",
+          "",
+          "初回リリース"
+         ],
+         [
+          "bugfix_end",
+          "nvarchar(40)",
+          "○",
+          "",
+          "バグ修正終了"
+         ],
+         [
+          "eol",
+          "nvarchar(40)",
+          "○",
+          "",
+          "EOL"
+         ],
+         [
+          "status_name",
+          "nvarchar(60)",
+          "○",
+          "",
+          "状態"
+         ],
+         [
+          "spec0_drop",
+          "nvarchar(60)",
+          "○",
+          "",
+          "SPEC 0 打ち切り"
+         ],
+         [
+          "free_threaded",
+          "nvarchar(60)",
+          "○",
+          "",
+          "フリースレッド版"
+         ],
+         [
+          "remarks",
+          "nvarchar(600)",
+          "○",
+          "",
+          "選定上の位置付け"
+         ],
+         [
+          "confidence",
+          "nvarchar(20)",
+          "○",
+          "",
+          "確度"
+         ],
+         [
+          "sort_no",
+          "int",
+          "×",
+          "既定 0",
+          "並び順"
+         ]
+        ],
+        "widths": [
+         "36mm",
+         "28mm",
+         "14mm",
+         "22mm",
+         ""
+        ]
+       }
+      },
+      {
+       "h3": "m_source　出典 (74 件)"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー・既定",
+         "説明"
+        ],
+        "rows": [
+         [
+          "source_id",
+          "int",
+          "×",
+          "PK IDENTITY",
+          "ID"
+         ],
+         [
+          "seq_no",
+          "int",
+          "×",
+          "",
+          "No"
+         ],
+         [
+          "category_name",
+          "nvarchar(60)",
+          "×",
+          "IX",
+          "分類"
+         ],
+         [
+          "title",
+          "nvarchar(300)",
+          "×",
+          "",
+          "タイトル"
+         ],
+         [
+          "url",
+          "nvarchar(500)",
+          "×",
+          "",
+          "URL"
+         ],
+         [
+          "checked_note",
+          "nvarchar(60)",
+          "○",
+          "",
+          "調査時の確認結果"
+         ],
+         [
+          "last_status",
+          "int",
+          "○",
+          "",
+          "再確認の HTTP ステータス"
+         ],
+         [
+          "last_checked",
+          "datetime2(0)",
+          "○",
+          "",
+          "再確認日時"
+         ]
+        ],
+        "widths": [
+         "36mm",
+         "28mm",
+         "14mm",
+         "22mm",
+         ""
+        ]
+       }
+      },
+      {
+       "h3": "m_sheet　パラメータシートのシート定義 (14 件)"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー・既定",
+         "説明"
+        ],
+        "rows": [
+         [
+          "sheet_id",
+          "int",
+          "×",
+          "PK IDENTITY",
+          "ID"
+         ],
+         [
+          "sheet_name",
+          "nvarchar(80)",
+          "×",
+          "UNIQUE",
+          "シート名"
+         ],
+         [
+          "sheet_title",
+          "nvarchar(200)",
+          "○",
+          "",
+          "題"
+         ],
+         [
+          "sheet_note",
+          "nvarchar(600)",
+          "○",
+          "",
+          "説明"
+         ],
+         [
+          "row_count",
+          "int",
+          "×",
+          "既定 0",
+          "行数"
+         ],
+         [
+          "sort_no",
+          "int",
+          "×",
+          "既定 0",
+          "並び順"
+         ]
+        ],
+        "widths": [
+         "36mm",
+         "28mm",
+         "14mm",
+         "22mm",
+         ""
+        ]
+       }
+      },
+      {
+       "h3": "m_sheet_column　シートの列見出しと表示幅 (94 件)"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー・既定",
+         "説明"
+        ],
+        "rows": [
+         [
+          "sheet_id",
+          "int",
+          "×",
+          "PK, FK→m_sheet",
+          "シート"
+         ],
+         [
+          "col_no",
+          "int",
+          "×",
+          "PK",
+          "列番号"
+         ],
+         [
+          "header_name",
+          "nvarchar(120)",
+          "×",
+          "",
+          "列見出し"
+         ],
+         [
+          "width_hint",
+          "int",
+          "×",
+          "既定 120",
+          "表示幅 (実データ長から算出)"
+         ]
+        ],
+        "widths": [
+         "36mm",
+         "28mm",
+         "14mm",
+         "22mm",
+         ""
+        ]
+       }
+      },
+      {
+       "h3": "t_sheet_cell　シートのセル値 (6,736 件)"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー・既定",
+         "説明"
+        ],
+        "rows": [
+         [
+          "sheet_id",
+          "int",
+          "×",
+          "PK, FK→m_sheet",
+          "シート"
+         ],
+         [
+          "row_no",
+          "int",
+          "×",
+          "PK",
+          "行番号"
+         ],
+         [
+          "col_no",
+          "int",
+          "×",
+          "PK",
+          "列番号"
+         ],
+         [
+          "cell_value",
+          "nvarchar(2000)",
+          "○",
+          "",
+          "値"
+         ]
+        ],
+        "widths": [
+         "36mm",
+         "28mm",
+         "14mm",
+         "22mm",
+         ""
+        ]
+       }
+      },
+      {
+       "h3": "m_starter_set　用途別スターターセット (8 件)"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー・既定",
+         "説明"
+        ],
+        "rows": [
+         [
+          "set_id",
+          "int",
+          "×",
+          "PK IDENTITY",
+          "ID"
+         ],
+         [
+          "set_code",
+          "nvarchar(10)",
+          "×",
+          "UNIQUE",
+          "A〜H"
+         ],
+         [
+          "purpose",
+          "nvarchar(120)",
+          "×",
+          "",
+          "用途"
+         ],
+         [
+          "gpu_note",
+          "nvarchar(40)",
+          "○",
+          "",
+          "GPU の要否"
+         ],
+         [
+          "remarks",
+          "nvarchar(600)",
+          "○",
+          "",
+          "説明"
+         ],
+         [
+          "sort_no",
+          "int",
+          "×",
+          "既定 0",
+          "並び順"
+         ]
+        ],
+        "widths": [
+         "36mm",
+         "28mm",
+         "14mm",
+         "22mm",
+         ""
+        ]
+       }
+      },
+      {
+       "h3": "m_starter_item　セットに含まれるパッケージ (70 件)"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー・既定",
+         "説明"
+        ],
+        "rows": [
+         [
+          "set_id",
+          "int",
+          "×",
+          "PK, FK→m_starter_set",
+          "セット"
+         ],
+         [
+          "item_no",
+          "int",
+          "×",
+          "PK",
+          "No"
+         ],
+         [
+          "package_name",
+          "nvarchar(120)",
+          "×",
+          "",
+          "パッケージ"
+         ],
+         [
+          "is_dev",
+          "bit",
+          "×",
+          "既定 0",
+          "開発用"
+         ],
+         [
+          "extra_note",
+          "nvarchar(300)",
+          "○",
+          "",
+          "別途作業の内容"
+         ]
+        ],
+        "widths": [
+         "36mm",
+         "28mm",
+         "14mm",
+         "22mm",
+         ""
+        ]
+       }
+      },
+      {
+       "h3": "t_version_check　PyPI 照会の履歴"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー・既定",
+         "説明"
+        ],
+        "rows": [
+         [
+          "check_id",
+          "bigint",
+          "×",
+          "PK IDENTITY",
+          "ID"
+         ],
+         [
+          "run_id",
+          "uniqueidentifier",
+          "×",
+          "IX",
+          "照会 1 回の ID"
+         ],
+         [
+          "checked_at",
+          "datetime2(0)",
+          "×",
+          "既定 SYSDATETIME()",
+          "照会日時"
+         ],
+         [
+          "package_name",
+          "nvarchar(120)",
+          "×",
+          "IX",
+          "パッケージ"
+         ],
+         [
+          "old_version",
+          "nvarchar(60)",
+          "○",
+          "",
+          "調査時の版数"
+         ],
+         [
+          "new_version",
+          "nvarchar(60)",
+          "○",
+          "",
+          "現在の版数"
+         ],
+         [
+          "released_on",
+          "date",
+          "○",
+          "",
+          "現在版の公開日"
+         ],
+         [
+          "status_name",
+          "nvarchar(30)",
+          "×",
+          "",
+          "判定"
+         ],
+         [
+          "message",
+          "nvarchar(500)",
+          "○",
+          "",
+          "備考"
+         ]
+        ],
+        "widths": [
+         "36mm",
+         "28mm",
+         "14mm",
+         "22mm",
+         ""
+        ]
+       }
+      },
+      {
+       "h3": "t_import_log　取込の実行ログ"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー・既定",
+         "説明"
+        ],
+        "rows": [
+         [
+          "log_id",
+          "bigint",
+          "×",
+          "PK IDENTITY",
+          "ID"
+         ],
+         [
+          "started_at",
+          "datetime2(0)",
+          "×",
+          "",
+          "開始"
+         ],
+         [
+          "finished_at",
+          "datetime2(0)",
+          "○",
+          "",
+          "終了"
+         ],
+         [
+          "source_file",
+          "nvarchar(500)",
+          "○",
+          "",
+          "取込元"
+         ],
+         [
+          "result_name",
+          "nvarchar(30)",
+          "×",
+          "",
+          "結果"
+         ],
+         [
+          "detail",
+          "nvarchar(2000)",
+          "○",
+          "",
+          "内容"
+         ]
+        ],
+        "widths": [
+         "36mm",
+         "28mm",
+         "14mm",
+         "22mm",
+         ""
+        ]
+       }
+      },
+      {
+       "h3": "m_spec_source　仕様の公開元 (4 件、02_spec_update.sql で MERGE 投入)"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー・既定",
+         "説明"
+        ],
+        "rows": [
+         [
+          "source_code",
+          "nvarchar(20)",
+          "×",
+          "PK",
+          "pypi / eol / pyorg / peps"
+         ],
+         [
+          "source_name",
+          "nvarchar(120)",
+          "×",
+          "",
+          "公開元名"
+         ],
+         [
+          "publisher",
+          "nvarchar(120)",
+          "×",
+          "",
+          "発行者"
+         ],
+         [
+          "base_url",
+          "nvarchar(500)",
+          "×",
+          "",
+          "URL ({package} はテンプレート)"
+         ],
+         [
+          "target_name",
+          "nvarchar(120)",
+          "×",
+          "",
+          "更新対象"
+         ],
+         [
+          "description",
+          "nvarchar(600)",
+          "○",
+          "",
+          "説明"
+         ],
+         [
+          "is_enabled",
+          "bit",
+          "×",
+          "既定 1",
+          "有効"
+         ],
+         [
+          "sort_no",
+          "int",
+          "×",
+          "既定 0",
+          "並び順"
+         ],
+         [
+          "last_fetched_at",
+          "datetime2(0)",
+          "○",
+          "",
+          "最終取得"
+         ],
+         [
+          "last_status",
+          "int",
+          "○",
+          "",
+          "最終 HTTP ステータス"
+         ],
+         [
+          "last_note",
+          "nvarchar(500)",
+          "○",
+          "",
+          "最終の状態"
+         ]
+        ],
+        "widths": [
+         "36mm",
+         "28mm",
+         "14mm",
+         "22mm",
+         ""
+        ]
+       }
+      },
+      {
+       "h3": "t_spec_fetch　公開元からの取得履歴 (取得 1 回 = 1 行)"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー・既定",
+         "説明"
+        ],
+        "rows": [
+         [
+          "fetch_id",
+          "bigint",
+          "×",
+          "PK IDENTITY",
+          "ID"
+         ],
+         [
+          "run_id",
+          "uniqueidentifier",
+          "×",
+          "IX",
+          "実行 ID"
+         ],
+         [
+          "source_code",
+          "nvarchar(20)",
+          "×",
+          "FK→m_spec_source",
+          "公開元"
+         ],
+         [
+          "started_at",
+          "datetime2(0)",
+          "×",
+          "既定 SYSDATETIME()",
+          "開始"
+         ],
+         [
+          "finished_at",
+          "datetime2(0)",
+          "○",
+          "",
+          "終了"
+         ],
+         [
+          "http_status",
+          "int",
+          "○",
+          "",
+          "HTTP ステータス"
+         ],
+         [
+          "byte_count",
+          "bigint",
+          "○",
+          "",
+          "受信バイト数"
+         ],
+         [
+          "item_count",
+          "int",
+          "○",
+          "",
+          "取得件数"
+         ],
+         [
+          "change_count",
+          "int",
+          "○",
+          "",
+          "差分件数"
+         ],
+         [
+          "snapshot_path",
+          "nvarchar(500)",
+          "○",
+          "",
+          "生データのパス"
+         ],
+         [
+          "result_name",
+          "nvarchar(30)",
+          "×",
+          "",
+          "結果 (成功・一部失敗 等)"
+         ],
+         [
+          "message",
+          "nvarchar(1000)",
+          "○",
+          "",
+          "メッセージ"
+         ]
+        ],
+        "widths": [
+         "36mm",
+         "28mm",
+         "14mm",
+         "22mm",
+         ""
+        ]
+       }
+      },
+      {
+       "h3": "t_spec_change　検出した差分と反映状況"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー・既定",
+         "説明"
+        ],
+        "rows": [
+         [
+          "change_id",
+          "bigint",
+          "×",
+          "PK IDENTITY",
+          "ID"
+         ],
+         [
+          "fetch_id",
+          "bigint",
+          "×",
+          "FK→t_spec_fetch、IX",
+          "取得"
+         ],
+         [
+          "source_code",
+          "nvarchar(20)",
+          "×",
+          "",
+          "公開元"
+         ],
+         [
+          "target_kind",
+          "nvarchar(30)",
+          "×",
+          "",
+          "ライブラリ / ランタイム / PEP"
+         ],
+         [
+          "target_key",
+          "nvarchar(120)",
+          "×",
+          "",
+          "パッケージ名・系列・PEP 番号"
+         ],
+         [
+          "field_name",
+          "nvarchar(60)",
+          "×",
+          "",
+          "項目"
+         ],
+         [
+          "old_value",
+          "nvarchar(500)",
+          "○",
+          "",
+          "いまの内容"
+         ],
+         [
+          "new_value",
+          "nvarchar(500)",
+          "○",
+          "",
+          "公開元の内容"
+         ],
+         [
+          "change_kind",
+          "nvarchar(20)",
+          "×",
+          "",
+          "新規 / 変更"
+         ],
+         [
+          "applied_at",
+          "datetime2(0)",
+          "○",
+          "",
+          "反映日時"
+         ]
+        ],
+        "widths": [
+         "36mm",
+         "28mm",
+         "14mm",
+         "22mm",
+         ""
+        ]
+       }
+      },
+      {
+       "h3": "m_pep　調査が参照している PEP の現況 (実測 16 件)"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー・既定",
+         "説明"
+        ],
+        "rows": [
+         [
+          "pep_no",
+          "int",
+          "×",
+          "PK",
+          "PEP 番号"
+         ],
+         [
+          "title",
+          "nvarchar(300)",
+          "○",
+          "",
+          "題"
+         ],
+         [
+          "status_name",
+          "nvarchar(40)",
+          "○",
+          "",
+          "状態 (Final 等)"
+         ],
+         [
+          "pep_type",
+          "nvarchar(40)",
+          "○",
+          "",
+          "種類"
+         ],
+         [
+          "python_version",
+          "nvarchar(60)",
+          "○",
+          "",
+          "対象 Python"
+         ],
+         [
+          "pep_url",
+          "nvarchar(300)",
+          "○",
+          "",
+          "URL"
+         ],
+         [
+          "in_sources",
+          "bit",
+          "×",
+          "既定 0",
+          "出典に含まれるか"
+         ],
+         [
+          "checked_at",
+          "datetime2(0)",
+          "○",
+          "",
+          "確認日時"
+         ]
+        ],
+        "widths": [
+         "36mm",
+         "28mm",
+         "14mm",
+         "22mm",
+         ""
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "ビューと関係",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "ビュー",
+         "内容"
+        ],
+        "rows": [
+         [
+          "v_library",
+          "m_library と m_category を結合し、version_diff (checked_version が NULL→未確認、latest_version と同じ→一致、それ以外→差異あり) を算出する。"
+         ],
+         [
+          "v_category_summary",
+          "分類別の件数と、Windows専用・WSL/別環境推奨・外部依存/ビルド注意・更新 2 年以上前の内訳。"
+         ],
+         [
+          "v_spec_change_summary",
+          "取得ごとの差分件数と未反映件数。"
+         ]
+        ],
+        "widths": [
+         "40mm",
+         ""
+        ]
+       }
+      },
+      {
+       "ul": [
+        "m_category 1 ─ n m_library (category_id)",
+        "m_sheet 1 ─ n m_sheet_column / t_sheet_cell (sheet_id)",
+        "m_starter_set 1 ─ n m_starter_item (set_id)",
+        "m_spec_source 1 ─ n t_spec_fetch (source_code) 1 ─ n t_spec_change (fetch_id)",
+        "t_version_check・m_pep・t_import_log・m_survey は外部キーを持たない"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "ファイル形式",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "ファイル",
+         "内容"
+        ],
+        "rows": [
+         [
+          "パラメータシート (xlsx)",
+          "15 シート。共有文字列・インライン文字列・数値の 3 形式を読む。Excel で開いたままでも読めるよう FileShare.ReadWrite で開く。"
+         ],
+         [
+          "data\\snapshots\\<yyyyMMdd_HHmmss>_<コード>.json",
+          "公開元の応答そのまま (pypi は 472 件をまとめたもの)。2026-09-29〜2026-10-17 の 28 ファイルがある。"
+         ],
+         [
+          "appsettings.json",
+          "設定 (第 9 章)。"
+         ],
+         [
+          "CSV",
+          "BOM 付き UTF-8、引用符付き。requirements.txt のみ BOM 無し。"
+         ]
+        ],
+        "widths": [
+         "60mm",
+         ""
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "外部インターフェース",
+   "sections": [
+    {
+     "title": "外部 API",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "コード",
+         "メソッド・URL",
+         "取得項目",
+         "用途"
+        ],
+        "rows": [
+         [
+          "pypi",
+          "GET https://pypi.org/pypi/{package}/json",
+          "info.version / requires_python / license_expression、releases[版][0].upload_time_iso_8601",
+          "⑤最新版チェック、⑨ライブラリの差分"
+         ],
+         [
+          "eol",
+          "GET https://endoflife.date/api/python.json",
+          "系列ごとの latest・eol・support (日付または true/false)",
+          "ランタイムの最新パッチ・EOL・バグ修正終了"
+         ],
+         [
+          "pyorg",
+          "GET https://www.python.org/api/v2/downloads/release/?is_published=true",
+          "リリース名・版・公開日・プレリリースか",
+          "系列ごとの最新安定版で最新パッチを裏取り"
+         ],
+         [
+          "peps",
+          "GET https://peps.python.org/api/peps.json",
+          "番号・題・状態・種類・対象 Python・URL",
+          "参照 PEP の現況"
+         ],
+         [
+          "出典",
+          "GET 各 URL",
+          "HTTP ステータス",
+          "⑦疎通確認"
+         ]
+        ],
+        "widths": [
+         "14mm",
+         "52mm",
+         "",
+         "36mm"
+        ]
+       }
+      },
+      {
+       "p": "HTTP のタイムアウトは HttpTimeoutSeconds (既定 120 秒)。疎通確認は 5〜300 秒に丸める。プロキシは HTTPS_PROXY 環境変数に従う。"
+      }
+     ]
+    },
+    {
+     "title": "コマンドライン",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "コマンド",
+         "引数",
+         "説明"
+        ],
+        "rows": [
+         [
+          "PyLibGuide.App.exe",
+          "--shots [出力先]",
+          "全タブの PNG を保存して終了"
+         ],
+         [
+          "PyLibGuide.UiSmoke.exe",
+          "schema [sql]",
+          "DB とスキーマを作る"
+         ],
+         [
+          "",
+          "import [xlsx]",
+          "パラメータシートを取り込む"
+         ],
+         [
+          "",
+          "verify (既定)",
+          "接続と件数を確認する"
+         ],
+         [
+          "",
+          "check <パッケージ...>",
+          "PyPI へ照会する"
+         ],
+         [
+          "",
+          "spec probe|fetch <コード...>|apply|peps",
+          "公開元の到達確認・取得・未反映差分の反映・PEP の一覧"
+         ]
+        ],
+        "widths": [
+         "40mm",
+         "50mm",
+         ""
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "処理仕様",
+   "sections": [
+    {
+     "title": "版数指定子の解釈 (PythonSpec.Allows)",
+     "blocks": [
+      {
+       "ul": [
+        "カンマ区切りの各節を AND として評価する。演算子は >= <= > < == != ~= に対応する。",
+        "末尾ワイルドカード (3.0.*) は指定桁までの一致で判定する。",
+        "解釈できない節は無視する (絞り込みが緩くなるほうが実害が小さい)。空は制限なし。",
+        "実測では Python 3.11 で 458/472 件 (>=3.12 の 14 件が外れる)、3.14 で 465/472 件 (<3.14 の 7 件が外れる)。"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "版数の比較と判定",
+     "blocks": [
+      {
+       "p": "PythonSpec.CompareVersions で版数を数値列として比べる (日付版 20250625 も数値として扱う)。判定は 一致 (=)、新しい版あり (>)、調査時より古い (<)、取得できず (HTTP 404)、エラー (通信失敗・タイムアウト)。"
+      }
+     ]
+    },
+    {
+     "title": "差分判定の規則",
+     "blocks": [
+      {
+       "ul": [
+        "公開元から値が取れなかった項目は差分にしない (欠測を「消された」と扱わない)。",
+        "バグ修正終了は「2027-10 頃」のような概数表記のため、年月が一致すれば差分としない (CompareLoose)。",
+        "PEP は DB 内の文章 (t_sheet_cell・m_runtime.remarks・m_library.description・m_source.title/url) から「PEP 数字」「peps.python.org/pep-数字」で番号を抽出し、その PEP だけを照会する。m_pep に無いものは新規、あるものは状態の変更を差分にする。",
+        "反映後に再取得すると差分 0 件になる (冪等)。"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "取込の方針",
+     "blocks": [
+      {
+       "p": "取込は全件入れ替えである。パラメータシート側に行の同一性を保証する ID が無く、件数も小さいため差分更新にしない。トランザクション内で t_sheet_cell→m_sheet_column→m_sheet、m_starter_item→m_starter_set などを子から順に削除し、同一トランザクションで投入する。PyPI 再取得の結果・仕様更新の反映も消える。"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "非機能",
+   "sections": [
+    {
+     "title": "性能",
+     "blocks": [
+      {
+       "ul": [
+        "タブは初回表示時にだけ読み込み、起動を速くする。",
+        "取込は 472 件・6,736 セルを SqlBulkCopy で投入し数秒で終わる。",
+        "PyPI の JSON は全リリース履歴を含み最大 7MB・35 秒 (regex) かかるため、タイムアウトを 120 秒にしている。",
+        "SQL Express のログイン応答が 15 秒を超えることがあるため Connect Timeout=60。DB は AUTO_CLOSE OFF。"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "セキュリティ",
+     "blocks": [
+      {
+       "ul": [
+        "DB は Windows 統合認証 (パスワードを持たない)。TrustServerCertificate=true。",
+        "アプリ内の認証・権限は無い。",
+        "SQL はパラメーター化し、LIKE の特殊文字を退避する。",
+        "外部接続は利用者の操作 (確認あり) のときだけ。取得データはマスタへ直接書かず、差分の確認を経て反映する。"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "エラー処理・ログ",
+     "blocks": [
+      {
+       "ul": [
+        "未処理例外は ThreadException / UnhandledException で捕捉して表示する。",
+        "タブの読み込み失敗・各操作の失敗はメッセージで通知する。",
+        "取込は t_import_log、取得は t_spec_fetch に結果を残す。生データは data\\snapshots に残る。",
+        "利用者の中止とタイムアウトを区別する (OperationCanceledException を ct.IsCancellationRequested で分ける)。"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "設定",
+   "sections": [
+    {
+     "title": "appsettings.json",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "キー",
+         "既定値",
+         "説明"
+        ],
+        "rows": [
+         [
+          "ConnectionString",
+          "Server=.\\SQLEXPRESS; Database=PyLibGuideDb; Integrated Security=true; TrustServerCertificate=true; Connect Timeout=60",
+          "業務 DB の接続文字列 (資格情報なし)"
+         ],
+         [
+          "MasterConnectionString",
+          "同上で Database=master",
+          "DB 作成用"
+         ],
+         [
+          "ParameterSheetPath",
+          "空",
+          "空なら実行ファイル位置から上位 8 階層を遡って Python最新ライブラリ_パラメータシート_v1.0.xlsx を探す"
+         ],
+         [
+          "ReportDocxPath",
+          "空",
+          "同様に Python最新ライブラリ調査報告書_v1.0.docx"
+         ],
+         [
+          "ReportHtmlPath",
+          "空",
+          "同様に index.html"
+         ],
+         [
+          "SnapshotDirectory",
+          "空",
+          "空ならリポジトリ直下の data\\snapshots (appsettings.json には記載なし。コードの既定値)"
+         ],
+         [
+          "PyPiBaseUrl",
+          "https://pypi.org/pypi",
+          "PyPI の基底 URL"
+         ],
+         [
+          "HttpTimeoutSeconds",
+          "120",
+          "HTTP タイムアウト (秒)"
+         ],
+         [
+          "SurveyBaseDate",
+          "2026-09-19",
+          "調査基準日"
+         ]
+        ],
+        "widths": [
+         "38mm",
+         "62mm",
+         ""
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "ビルド・配置・運用",
+   "sections": [
+    {
+     "title": "手順",
+     "blocks": [
+      {
+       "code": "install.cmd                      セットアップ (DB 作成→ビルド→取込→ショートカット)\nstart.cmd                        起動\ndotnet build PyLibGuide.slnx -c Release\nsqlcmd -S .\\SQLEXPRESS -E -f 65001 -i db\\01_schema.sql   (02_spec_update.sql も同様)"
+      },
+      {
+       "ul": [
+        "インストーラーは無い。install.cmd が DB 作成からショートカット作成まで行う (cmd は UTF-8・先頭で chcp 65001)。",
+        "調査時点の内容に戻すには ⑧ でパラメータシートを再取込する (仕様更新の反映・PyPI 再取得の結果は消える)。",
+        "バックアップは PyLibGuideDb (SQL Server の通常の手段) と data\\snapshots。"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "テスト",
+   "sections": [
+    {
+     "title": "テストの構成",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "クラス",
+         "件数",
+         "内容"
+        ],
+        "rows": [
+         [
+          "PythonSpecTests",
+          "29",
+          "版数指定子の解釈・版数比較"
+         ],
+         [
+          "SpecUpdateTests (EndOfLifeParser・PythonOrgParser・PepParser・SpecSource・SpecRepository)",
+          "28",
+          "公開元の解析・PEP 番号の抽出・取得履歴と差分の適用"
+         ],
+         [
+          "ImporterTests",
+          "22",
+          "解析結果の件数・代表行・日付解釈・列幅算出"
+         ],
+         [
+          "RepositoryTests",
+          "22",
+          "取込済み DB に対する絞り込み・集計・保存 (DB が無い環境では早期 return)"
+         ],
+         [
+          "XlsxReaderTests",
+          "14",
+          "列参照の変換・実物の xlsx・全シートの行数"
+         ],
+         [
+          "ServicesTests (CommandBuilder・CsvExporter・PyPiClient・LinkChecker・AppSettings・SurveyServices・StarterSetSeed・EolTimeline)",
+          "40",
+          "コマンド生成・CSV・応答解析・成功ステータス・設定探索・GO 分割・セット定義・EOL 日付"
+         ],
+         [
+          "合計",
+          "155",
+          "[Fact] 82 件＋[Theory] の InlineData 73 件をソースから数えた"
+         ]
+        ],
+        "widths": [
+         "70mm",
+         "14mm",
+         ""
+        ]
+       }
+      },
+      {
+       "code": "dotnet test tests\\PyLibGuide.Tests\\PyLibGuide.Tests.csproj"
+      },
+      {
+       "note": "RepositoryTests・SpecRepositoryTests は PyLibGuideDb へ書き込み (照会結果・出典状態の保存等) を行うため、本書の作成では実行していない。件数はソースから数えた値である (設計書 第6章の 155 件と一致)。README の 153 件は古い記載である。"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "制約事項・既知の課題",
+   "sections": [
+    {
+     "title": "制約事項",
+     "blocks": [
+      {
+       "ul": [
+        "データ源はパラメータシートのみで、報告書本文は取り込まない。",
+        "取込は全件入れ替えのため、PyPI 再取得の結果と仕様更新の反映は消える。",
+        "仕様更新を反映した項目は調査基準日時点の値ではなくなる。報告書 (Word / HTML / Excel) 側は書き換わらない。",
+        "③パラメータ参照の内容 (環境変数・設定項目等) は自動更新しない。",
+        "⑤⑨の結果の CSV／Excel 出力、版間差分、社内ミラーの認証、Excel への書き戻しは未実装 (設計書 第8章の拡張余地)。",
+        "2026-10-25 時点の DB は 2026-10-24 12:54 に仕様更新を反映済みで、状態表示にその旨が出る。"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "ソースファイル一覧",
+   "appendix": true,
+   "sections": [
+    {
+     "title": "Core",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "ファイル",
+         "行数",
+         "役割"
+        ],
+        "rows": [
+         [
+          "SurveyServices.cs",
+          "118",
+          "画面から使う入口、DB 準備 (GO 分割)"
+         ],
+         [
+          "Data/AppSettings.cs",
+          "92",
+          "設定の読み込みとファイル探索"
+         ],
+         [
+          "Data/SqlConnectionFactory.cs",
+          "95",
+          "接続の生成と接続確認"
+         ],
+         [
+          "Data/SurveyRepository.cs",
+          "505",
+          "調査データの検索・集計・保存"
+         ],
+         [
+          "Data/SpecRepository.cs",
+          "431",
+          "公開元・取得履歴・差分・PEP の読み書きと反映"
+         ],
+         [
+          "Import/XlsxReader.cs",
+          "202",
+          "xlsx の自前読み取り"
+         ],
+         [
+          "Import/ParameterSheetImporter.cs",
+          "590",
+          "パラメータシートの解析と全件入れ替え"
+         ],
+         [
+          "Import/StarterSetSeed.cs",
+          "104",
+          "スターターセット 8 種の定義と投入"
+         ],
+         [
+          "Models/SurveyModels.cs",
+          "165",
+          "調査データのモデル・区分定数"
+         ],
+         [
+          "Models/SpecModels.cs",
+          "100",
+          "仕様更新のモデル"
+         ],
+         [
+          "PyPi/PyPiClient.cs",
+          "129",
+          "PyPI JSON API の照会と判定"
+         ],
+         [
+          "Services/PythonSpec.cs",
+          "128",
+          "版数指定子の解釈・版数比較"
+         ],
+         [
+          "Services/CommandBuilder.cs",
+          "66",
+          "導入コマンドの生成"
+         ],
+         [
+          "Services/CsvExporter.cs",
+          "44",
+          "CSV 出力"
+         ],
+         [
+          "Services/LinkChecker.cs",
+          "45",
+          "HTTP 疎通確認"
+         ],
+         [
+          "SpecUpdate/SpecClients.cs",
+          "226",
+          "ダウンローダーと endoflife.date・python.org・PEPs の解析"
+         ],
+         [
+          "SpecUpdate/SpecUpdateService.cs",
+          "412",
+          "接続確認・取得・差分検出・生データ保存"
+         ]
+        ],
+        "widths": [
+         "55mm",
+         "14mm",
+         ""
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "App・ツール",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "ファイル",
+         "行数",
+         "役割"
+        ],
+        "rows": [
+         [
+          "Program.cs",
+          "73",
+          "エントリーポイント・--shots"
+         ],
+         [
+          "MainForm.cs",
+          "245",
+          "メイン画面"
+         ],
+         [
+          "Controls/BarChart.cs",
+          "137",
+          "横棒グラフ"
+         ],
+         [
+          "Controls/UiTheme.cs",
+          "99",
+          "配色・共通の見た目"
+         ],
+         [
+          "Tabs/TabBase.cs",
+          "76",
+          "タブの共通処理"
+         ],
+         [
+          "Tabs/DashboardTab.cs",
+          "213",
+          "①"
+         ],
+         [
+          "Tabs/LibraryTab.cs",
+          "401",
+          "②"
+         ],
+         [
+          "Tabs/ParameterTab.cs",
+          "221",
+          "③"
+         ],
+         [
+          "Tabs/RuntimeTab.cs",
+          "314",
+          "④ (EOL 帯の描画を含む)"
+         ],
+         [
+          "Tabs/VersionCheckTab.cs",
+          "337",
+          "⑤"
+         ],
+         [
+          "Tabs/StarterSetTab.cs",
+          "229",
+          "⑥"
+         ],
+         [
+          "Tabs/SourceTab.cs",
+          "234",
+          "⑦"
+         ],
+         [
+          "Tabs/ImportTab.cs",
+          "290",
+          "⑧"
+         ],
+         [
+          "Tabs/SpecUpdateTab.cs",
+          "497",
+          "⑨"
+         ],
+         [
+          "tools/PyLibGuide.UiSmoke/Program.cs",
+          "—",
+          "コンソール確認用コマンド"
+         ],
+         [
+          "db/01_schema.sql, 02_spec_update.sql",
+          "—",
+          "スキーマ定義"
+         ],
+         [
+          "install.cmd, start.cmd",
+          "—",
+          "セットアップ・起動"
+         ]
+        ],
+        "widths": [
+         "55mm",
+         "14mm",
+         ""
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
